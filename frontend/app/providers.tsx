@@ -94,6 +94,7 @@ export function Providers({ children }: PropsWithChildren) {
           defaultChainId={customChain.chain_id}
           customChain={customChain}
           customChains={[customChain]}
+          enableAutoSign={true}
         >
           {children}
         </InterwovenKitProviderAny>

@@ -70,7 +70,14 @@ function toSafeNumericString(value: number) {
 }
 
 export default function Home() {
-  const { initiaAddress, address, openConnect, openWallet, requestTxSync } = useInterwovenKit();
+  const {
+    initiaAddress,
+    address,
+    openConnect,
+    openWallet,
+    requestTxSync,
+    autoSign,
+  } = useInterwovenKit();
   const [mintAmount, setMintAmount] = useState("1000");
   const [depositAmount, setDepositAmount] = useState("100");
   const [withdrawAmount, setWithdrawAmount] = useState("0");
@@ -80,6 +87,7 @@ export default function Home() {
   const [pendingYield, setPendingYield] = useState("0");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTxPending, setIsTxPending] = useState(false);
+  const isAutoSignEnabled = autoSign?.isEnabledByChain?.[CHAIN_ID] ?? false;
 
   const publicClient = useMemo(
     () => createPublicClient({ chain: mainnet, transport: http(JSON_RPC_URL) }),
@@ -113,12 +121,14 @@ export default function Home() {
   const sendMsgCall = useCallback(
     async (contractAddr: `0x${string}`, input: `0x${string}`) => {
       if (!initiaAddress) throw new Error("Connect wallet first.");
-      return requestTxSync({
+      return requestTxSync(({
         chainId: CHAIN_ID,
+        autoSign: isAutoSignEnabled,
+        feeDenom: "GAS",
         messages: [{ typeUrl: "/minievm.evm.v1.MsgCall", value: { sender: initiaAddress.toLowerCase(), contractAddr, input, value: "0", accessList: [], authList: [] } }],
-      });
+      } as unknown) as Parameters<typeof requestTxSync>[0]);
     },
-    [initiaAddress, requestTxSync]
+    [initiaAddress, isAutoSignEnabled, requestTxSync]
   );
 
   const runAction = useCallback(async (label: string, action: () => Promise<unknown>) => {
@@ -160,6 +170,14 @@ export default function Home() {
       );
     }
     await sendMsgCall(GHOST_YIELD_VAULT, encodeFunctionData({ abi: vaultAbi, functionName: "withdraw", args: [parseUnits(withdrawAmount || "0", 18)] }));
+  };
+  const onEnableAutoSign = async () => {
+    await autoSign?.enable(CHAIN_ID, ({
+      permissions: ["/minievm.evm.v1.MsgCall"],
+    } as unknown) as never);
+  };
+  const onDisableAutoSign = async () => {
+    await autoSign?.disable(CHAIN_ID);
   };
 
   const [activeTab, setActiveTab] = useState("mint");
@@ -229,6 +247,35 @@ export default function Home() {
             Deposit MockUSDC, earn yield, and compound rewards on Initia.
           </p>
         </div>
+
+        {isConnected && (
+          <div style={{ padding: "14px 16px", borderRadius: 12, background: isAutoSignEnabled ? "rgba(34,197,94,0.1)" : "rgba(251,191,36,0.1)", border: isAutoSignEnabled ? "1px solid rgba(34,197,94,0.35)" : "1px solid rgba(251,191,36,0.35)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Zap style={{ width: 16, height: 16, color: isAutoSignEnabled ? "#4ade80" : "#fbbf24", flexShrink: 0 }} />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: "#e2e8f0" }}>
+                  Ghost Operator Auto-Signing {isAutoSignEnabled ? "Enabled" : "Disabled"}
+                </div>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                  Session permissions for `/minievm.evm.v1.MsgCall`
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() =>
+                runAction(
+                  isAutoSignEnabled ? "Disable Auto-Signing" : "Enable Auto-Signing",
+                  isAutoSignEnabled ? onDisableAutoSign : onEnableAutoSign
+                )
+              }
+              disabled={isTxPending}
+              style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: isAutoSignEnabled ? "#14532d" : "#713f12", border: "1px solid rgba(148,163,184,0.25)", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", opacity: isTxPending ? 0.6 : 1 }}
+            >
+              <Zap style={{ width: 13, height: 13 }} />
+              {isAutoSignEnabled ? "Disable" : "Enable"}
+            </button>
+          </div>
+        )}
 
         {/* Connect alert */}
         {!isConnected && (
